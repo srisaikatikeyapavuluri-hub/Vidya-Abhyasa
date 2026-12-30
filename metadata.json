@@ -1,0 +1,8 @@
+{
+  "name": "Remix Exploration Notes",
+  "description": "A calm, practical career and skill exploration site for Indian college students to try small self-guided activities and keep private reflections.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

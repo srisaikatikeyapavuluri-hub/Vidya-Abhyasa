@@ -1,0 +1,1139 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened reusable primitives
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidPathId(pathId) {
+      return pathId is string
+        && pathId in ['research', 'startups', 'freelancing', 'practical-skills'];
+    }
+
+    function isValidStatus(status) {
+      return status is string && status in ['draft', 'completed'];
+    }
+
+    function isValidSelectedPathsList(paths) {
+      return paths is list
+        && paths.size() <= 5
+        && paths.hasOnly([
+          'research',
+          'startups',
+          'freelancing',
+          'practical-skills',
+          'content-creation'
+        ]);
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: StudentProfile
+    function isValidStudentProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'displayName',
+          'phoneNumber',
+          'courseOrDegree',
+          'disciplineOrBranch',
+          'yearOfStudy',
+          'curiousTopics',
+          'selectedPaths',
+          'weeklyTime',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'displayName',
+          'phoneNumber',
+          'courseOrDegree',
+          'disciplineOrBranch',
+          'yearOfStudy',
+          'curiousTopics',
+          'selectedPaths',
+          'weeklyTime',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.phoneNumber is string
+        && data.phoneNumber.size() <= 20
+        && (data.phoneNumber == '' || data.phoneNumber.matches('^[0-9+\\-\\s()]{7,20}$'))
+        && data.courseOrDegree is string
+        && data.courseOrDegree.size() >= 1
+        && data.courseOrDegree.size() <= 80
+        && data.disciplineOrBranch is string
+        && data.disciplineOrBranch.size() >= 1
+        && data.disciplineOrBranch.size() <= 80
+        && data.yearOfStudy is string
+        && data.yearOfStudy in [
+          '1st year',
+          '2nd year',
+          '3rd year',
+          '4th year',
+          '5th year / dual degree',
+          'Postgraduate',
+          'Recent graduate',
+          'Other'
+        ]
+        && data.curiousTopics is string
+        && data.curiousTopics.size() <= 400
+        && isValidSelectedPathsList(data.selectedPaths)
+        && data.weeklyTime is string
+        && data.weeklyTime in [
+          '',
+          'under-1-hour',
+          '1-2-hours',
+          '3-4-hours',
+          '5-plus-hours',
+          'varies'
+        ]
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Legacy-safe validation for updating only selectedPaths without overwriting identity fields
+    function isValidSelectedPathsUpdate(data, userId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidSelectedPathsList(data.selectedPaths)
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: ReflectionEntry
+    function isValidReflectionEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'pathId',
+          'pathTitleSnapshot',
+          'activityId',
+          'activityTitleSnapshot',
+          'status',
+          'whatITried',
+          'whatFeltClearOrTricky',
+          'nextCuriosity',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'pathId',
+          'pathTitleSnapshot',
+          'activityId',
+          'activityTitleSnapshot',
+          'status',
+          'whatITried',
+          'whatFeltClearOrTricky',
+          'nextCuriosity',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidPathId(data.pathId)
+        && data.pathTitleSnapshot is string
+        && data.pathTitleSnapshot.size() >= 1
+        && data.pathTitleSnapshot.size() <= 80
+        && isValidId(data.activityId)
+        && data.activityId.size() <= 80
+        && data.activityTitleSnapshot is string
+        && data.activityTitleSnapshot.size() >= 1
+        && data.activityTitleSnapshot.size() <= 120
+        && isValidStatus(data.status)
+        && data.whatITried is string
+        && data.whatITried.size() <= 1200
+        && (data.status == 'draft' || data.whatITried.size() >= 1)
+        && data.whatFeltClearOrTricky is string
+        && data.whatFeltClearOrTricky.size() <= 1200
+        && data.nextCuriosity is string
+        && data.nextCuriosity.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: StudentQuestionnaire
+    function isValidStudentQuestionnaire(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'topicsToExplore',
+          'activityTypesToTry',
+          'startingStyle',
+          'makesLearningEasier',
+          'makesLearningHarder',
+          'learningContextNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'topicsToExplore',
+          'activityTypesToTry',
+          'startingStyle',
+          'makesLearningEasier',
+          'makesLearningHarder',
+          'learningContextNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.topicsToExplore is string
+        && data.topicsToExplore.size() <= 500
+        && data.activityTypesToTry is list
+        && data.activityTypesToTry.size() <= 8
+        && data.activityTypesToTry.hasOnly([
+          'reading-and-summarizing',
+          'building-small-prototypes',
+          'analyzing-data-or-patterns',
+          'talking-to-users',
+          'writing-and-explaining',
+          'visual-design-or-media',
+          'scoping-small-projects',
+          'comparing-tools-and-methods'
+        ])
+        && data.startingStyle is string
+        && data.startingStyle in [
+          '',
+          'small-example-first',
+          'overview-first',
+          'experiment-directly',
+          'discuss-first',
+          'depends-on-task'
+        ]
+        && data.makesLearningEasier is list
+        && data.makesLearningEasier.size() <= 6
+        && data.makesLearningEasier.hasOnly([
+          'clear-steps',
+          'concrete-goal',
+          'real-examples',
+          'quiet-focused-block',
+          'learning-with-others',
+          'written-reference'
+        ])
+        && data.makesLearningHarder is list
+        && data.makesLearningHarder.size() <= 6
+        && data.makesLearningHarder.hasOnly([
+          'unclear-starting-point',
+          'too-many-resources',
+          'long-open-ended-tasks',
+          'unfamiliar-tools',
+          'tight-schedule',
+          'working-alone-stuck'
+        ])
+        && data.learningContextNote is string
+        && data.learningContextNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: LearningResourceStatus
+    function isValidLearningResourceStatus(data, userId, resourceId) {
+      return data.keys().hasAll([
+          'userId',
+          'resourceId',
+          'pathId',
+          'activityId',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'resourceId',
+          'pathId',
+          'activityId',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.resourceId is string
+        && data.resourceId == resourceId
+        && isValidId(data.resourceId)
+        && data.resourceId.size() <= 80
+        && isValidPathId(data.pathId)
+        && data.activityId is string
+        && data.activityId.size() <= 80
+        && (data.activityId == '' || data.activityId.matches('^[a-zA-Z0-9_\\-]+$'))
+        && data.status is string
+        && data.status in ['planned', 'used']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: CustomTopic
+    function isValidCustomTopic(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'title',
+          'learningGoal',
+          'exploreStatus',
+          'guideJson',
+          'firstActivityChoice',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'title',
+          'learningGoal',
+          'exploreStatus',
+          'guideJson',
+          'firstActivityChoice',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 80
+        && data.learningGoal is string
+        && data.learningGoal.size() <= 500
+        && data.exploreStatus is string
+        && data.exploreStatus in ['considering', 'chosen', 'unsure']
+        && data.guideJson is string
+        && data.guideJson.size() <= 12000
+        && data.firstActivityChoice is string
+        && data.firstActivityChoice in ['none', 'try', 'skip']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: SkillCheckIn
+    function isValidSkillCheckIn(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'skillKey',
+          'skillType',
+          'skillId',
+          'skillTitleSnapshot',
+          'checkInDate',
+          'whatTried',
+          'whatLearned',
+          'learningFeelings',
+          'feelingNote',
+          'difficultiesNote',
+          'nextDirection',
+          'nextStepPlan',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'skillKey',
+          'skillType',
+          'skillId',
+          'skillTitleSnapshot',
+          'checkInDate',
+          'whatTried',
+          'whatLearned',
+          'learningFeelings',
+          'feelingNote',
+          'difficultiesNote',
+          'nextDirection',
+          'nextStepPlan',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.skillType is string
+        && data.skillType in ['path', 'activity', 'custom-topic', 'catalog-topic']
+        && data.skillId is string
+        && isValidId(data.skillId)
+        && data.skillId.size() <= 80
+        && data.skillKey is string
+        && data.skillKey.size() >= 3
+        && data.skillKey.size() <= 160
+        && data.skillKey.matches('^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$')
+        && data.skillKey == data.skillType + ':' + data.skillId
+        && data.skillTitleSnapshot is string
+        && data.skillTitleSnapshot.size() >= 1
+        && data.skillTitleSnapshot.size() <= 120
+        && data.checkInDate is string
+        && data.checkInDate.size() == 10
+        && data.checkInDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.whatTried is string
+        && data.whatTried.size() >= 4
+        && data.whatTried.size() <= 1200
+        && data.whatLearned is string
+        && data.whatLearned.size() <= 1200
+        && data.learningFeelings is list
+        && data.learningFeelings.size() <= 7
+        && data.learningFeelings.hasOnly([
+          'curious',
+          'interested',
+          'focused',
+          'bored',
+          'frustrated',
+          'overwhelmed',
+          'satisfied'
+        ])
+        && data.feelingNote is string
+        && data.feelingNote.size() <= 600
+        && data.difficultiesNote is string
+        && data.difficultiesNote.size() <= 1200
+        && data.nextDirection is string
+        && data.nextDirection in ['continue', 'change-approach', 'pause', 'explore-else']
+        && data.nextStepPlan is string
+        && data.nextStepPlan.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: TrackedSkillState
+    function isValidTrackedSkillState(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'skillKey',
+          'skillType',
+          'skillId',
+          'skillTitleSnapshot',
+          'trackingStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'skillKey',
+          'skillType',
+          'skillId',
+          'skillTitleSnapshot',
+          'trackingStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.skillKey is string
+        && data.skillKey.size() >= 3
+        && data.skillKey.size() <= 160
+        && data.skillKey.matches('^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$')
+        && data.skillType is string
+        && data.skillType in ['path', 'activity', 'custom-topic', 'catalog-topic']
+        && data.skillId is string
+        && isValidId(data.skillId)
+        && data.skillId.size() <= 80
+        && data.skillKey == data.skillType + ':' + data.skillId
+        && data.skillTitleSnapshot is string
+        && data.skillTitleSnapshot.size() >= 1
+        && data.skillTitleSnapshot.size() <= 120
+        && data.trackingStatus is string
+        && data.trackingStatus in ['active', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfileLinkId(linkId) {
+      return linkId is string && linkId in ['linkedin', 'x', 'instagram', 'other'];
+    }
+
+    function isValidProfileLinkUrl(platform, url) {
+      return url is string
+        && url.size() >= 12
+        && url.size() <= 300
+        && url.matches('^https://[a-zA-Z0-9\\-]+(\\.[a-zA-Z0-9\\-]+)+(/[^\\s]*)?$')
+        && (
+          (platform == 'linkedin' && url.matches('^https://([a-zA-Z0-9\\-]+\\.)?linkedin\\.com/(in|pub)/[a-zA-Z0-9._%\\-]+/?(\\?[^\\s]*)?$'))
+          || (platform == 'x' && url.matches('^https://(www\\.)?(x\\.com|twitter\\.com)/[a-zA-Z0-9_]{1,30}/?(\\?[^\\s]*)?$'))
+          || (platform == 'instagram' && url.matches('^https://(www\\.)?instagram\\.com/[a-zA-Z0-9._]{1,40}/?(\\?[^\\s]*)?$'))
+          || (platform == 'other')
+        );
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: ProfileLink
+    function isValidProfileLink(data, userId, linkId) {
+      return data.keys().hasAll([
+          'userId',
+          'linkId',
+          'platform',
+          'label',
+          'url',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'linkId',
+          'platform',
+          'label',
+          'url',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidProfileLinkId(data.linkId)
+        && data.linkId == linkId
+        && data.platform is string
+        && data.platform == data.linkId
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 40
+        && isValidProfileLinkUrl(data.platform, data.url)
+        && data.visibility is string
+        && data.visibility in ['private', 'signed-in']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: DiscussionPreferences
+    function isValidDiscussionPreferences(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'optedIn',
+          'discussionAlias',
+          'selectedSkillKeys',
+          'shareDisplayName',
+          'shareCourseAndYear',
+          'shareSignedInProfileLinks',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'optedIn',
+          'discussionAlias',
+          'selectedSkillKeys',
+          'shareDisplayName',
+          'shareCourseAndYear',
+          'shareSignedInProfileLinks',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.optedIn is bool
+        && data.discussionAlias is string
+        && data.discussionAlias.size() <= 30
+        && data.discussionAlias.matches('^[a-zA-Z0-9 _.-]*$')
+        && data.selectedSkillKeys is list
+        && data.selectedSkillKeys.size() <= 12
+        && (
+          data.selectedSkillKeys.size() == 0
+          || (
+            data.selectedSkillKeys[0] is string
+            && data.selectedSkillKeys[0].size() >= 3
+            && data.selectedSkillKeys[0].size() <= 120
+            && data.selectedSkillKeys[0].matches('^(path|activity):[a-zA-Z0-9_\\-]+$')
+          )
+        )
+        && (data.optedIn == false || data.selectedSkillKeys.size() >= 1)
+        && data.shareDisplayName is bool
+        && data.shareCourseAndYear is bool
+        && data.shareSignedInProfileLinks is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint synchronized with firebase-blueprint.json: ExplorationChecklistItem
+    function isValidExplorationChecklistItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'userId',
+          'itemId',
+          'topicType',
+          'topicId',
+          'topicKey',
+          'chosenTitle',
+          'dateAdded',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'itemId',
+          'topicType',
+          'topicId',
+          'topicKey',
+          'chosenTitle',
+          'dateAdded',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.topicType is string
+        && data.topicType in ['catalog-topic', 'custom-topic']
+        && data.topicId is string
+        && isValidId(data.topicId)
+        && data.topicId.size() <= 80
+        && data.itemId is string
+        && isValidId(data.itemId)
+        && data.itemId == itemId
+        && data.itemId == data.topicType + '_' + data.topicId
+        && data.topicKey is string
+        && data.topicKey.size() >= 3
+        && data.topicKey.size() <= 160
+        && data.topicKey == data.topicType + ':' + data.topicId
+        && data.chosenTitle is string
+        && data.chosenTitle.size() >= 2
+        && data.chosenTitle.size() <= 80
+        && data.dateAdded is string
+        && data.dateAdded.size() == 10
+        && data.dateAdded.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status is string
+        && data.status in ['exploring', 'paused', 'finished']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Strict per-user private student profile document (no list access)
+    match /users/{userId} {
+      // Allow owner to check existence (resource == null) or read their own document only
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && (resource == null || existing().userId == request.auth.uid);
+
+      // Explicitly forbid listing/enumerating user profiles
+      allow list: if false;
+
+      // Create: verified owner, strict schema allowlist, server timestamps
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidStudentProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Update: verified owner, immutable userId & createdAt, action-scoped field allowlists
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Full profile create/edit including required displayName & optional phoneNumber
+          (
+            isValidStudentProfile(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'phoneNumber',
+              'courseOrDegree',
+              'disciplineOrBranch',
+              'yearOfStudy',
+              'curiousTopics',
+              'selectedPaths',
+              'weeklyTime',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Questionnaire review/update of selectedPaths only (safe for legacy profiles)
+          (
+            isValidSelectedPathsUpdate(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'selectedPaths',
+              'updatedAt'
+            ])
+          )
+        );
+
+      // Profile deletion is not part of this step
+      allow delete: if false;
+
+      // Strict per-user private collection of drafts and reflections
+      match /entries/{entryId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidReflectionEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidReflectionEntry(incoming(), userId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().pathId == existing().pathId
+          && incoming().pathTitleSnapshot == existing().pathTitleSnapshot
+          && incoming().activityId == existing().activityId
+          && incoming().activityTitleSnapshot == existing().activityTitleSnapshot
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'whatITried',
+            'whatFeltClearOrTricky',
+            'nextCuriosity',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Strict per-user private Interests & About Myself questionnaire document (no list access)
+      match /questionnaire/{docId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && docId == 'aboutMyself'
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && docId == 'aboutMyself'
+          && isOwner(userId)
+          && isValidStudentQuestionnaire(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && docId == 'aboutMyself'
+          && isOwner(userId)
+          && isValidStudentQuestionnaire(incoming(), userId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'topicsToExplore',
+            'activityTypesToTry',
+            'startingStyle',
+            'makesLearningEasier',
+            'makesLearningHarder',
+            'learningContextNote',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // Strict per-user private collection tracking learning resources planned or used
+      match /learningResources/{resourceId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(resourceId)
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(resourceId)
+          && isOwner(userId)
+          && isValidLearningResourceStatus(incoming(), userId, resourceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(resourceId)
+          && isOwner(userId)
+          && isValidLearningResourceStatus(incoming(), userId, resourceId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().resourceId == existing().resourceId
+          && incoming().pathId == existing().pathId
+          && incoming().activityId == existing().activityId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(resourceId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Strict per-user private collection of student-added exploration topics
+      match /customTopics/{topicId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isOwner(userId)
+          && isValidCustomTopic(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isOwner(userId)
+          && isValidCustomTopic(incoming(), userId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'learningGoal',
+            'exploreStatus',
+            'guideJson',
+            'firstActivityChoice',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Strict per-user private collection of dated skill/path check-ins
+      match /checkIns/{checkInId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(checkInId)
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(checkInId)
+          && isOwner(userId)
+          && isValidSkillCheckIn(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(checkInId)
+          && isOwner(userId)
+          && isValidSkillCheckIn(incoming(), userId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().skillKey == existing().skillKey
+          && incoming().skillType == existing().skillType
+          && incoming().skillId == existing().skillId
+          && incoming().skillTitleSnapshot == existing().skillTitleSnapshot
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'checkInDate',
+            'whatTried',
+            'whatLearned',
+            'learningFeelings',
+            'feelingNote',
+            'difficultiesNote',
+            'nextDirection',
+            'nextStepPlan',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(checkInId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Strict per-user private active/paused tracking state per skill or path
+      match /trackedSkills/{trackingId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(trackingId)
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(trackingId)
+          && isOwner(userId)
+          && isValidTrackedSkillState(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(trackingId)
+          && isOwner(userId)
+          && isValidTrackedSkillState(incoming(), userId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().skillKey == existing().skillKey
+          && incoming().skillType == existing().skillType
+          && incoming().skillId == existing().skillId
+          && incoming().skillTitleSnapshot == existing().skillTitleSnapshot
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'trackingStatus',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(trackingId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Optional per-link social/professional profile documents under the owner's profile.
+      // Split one document per link so Firestore Security Rules enforce private vs signed-in
+      // visibility at the database layer (never relying on frontend filtering alone).
+      // Signed-out visitors are always denied; private links are strictly owner-only.
+      match /profileLinks/{linkId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidProfileLinkId(linkId)
+          && (
+            (isOwner(userId) && (resource == null || existing().userId == request.auth.uid))
+            || (resource != null && existing().visibility == 'signed-in')
+          );
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && (
+            (isOwner(userId) && resource.data.userId == request.auth.uid)
+            || resource.data.visibility == 'signed-in'
+          );
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidProfileLinkId(linkId)
+          && isOwner(userId)
+          && isValidProfileLink(incoming(), userId, linkId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidProfileLinkId(linkId)
+          && isOwner(userId)
+          && isValidProfileLink(incoming(), userId, linkId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().linkId == existing().linkId
+          && incoming().platform == existing().platform
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label',
+            'url',
+            'visibility',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidProfileLinkId(linkId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Strict per-user private opt-in preferences for future moderated student discussions.
+      // No cross-user read or list access; no live chat messages or PII stored here.
+      // Note: Account-age and check-in-count eligibility must also be enforced by a trusted
+      // server-side backend before live student-to-student messaging is enabled.
+      match /discussionSettings/{docId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && docId == 'preferences'
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && docId == 'preferences'
+          && isOwner(userId)
+          && isValidDiscussionPreferences(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && docId == 'preferences'
+          && isOwner(userId)
+          && isValidDiscussionPreferences(incoming(), userId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'optedIn',
+            'discussionAlias',
+            'selectedSkillKeys',
+            'shareDisplayName',
+            'shareCourseAndYear',
+            'shareSignedInProfileLinks',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && docId == 'preferences'
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Strict per-user private My Exploration checklist referencing catalog or custom topics.
+      // Deterministic itemId (<topicType>_<topicId>) prevents duplicates per user and topic.
+      match /explorationChecklist/{itemId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidExplorationChecklistItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            incoming().topicType == 'catalog-topic'
+            || exists(/databases/$(database)/documents/users/$(userId)/customTopics/$(incoming().topicId))
+          );
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidExplorationChecklistItem(incoming(), userId, itemId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().itemId == existing().itemId
+          && incoming().topicType == existing().topicType
+          && incoming().topicId == existing().topicId
+          && incoming().topicKey == existing().topicKey
+          && incoming().dateAdded == existing().dateAdded
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'chosenTitle',
+            'status',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+    }
+  }
+}

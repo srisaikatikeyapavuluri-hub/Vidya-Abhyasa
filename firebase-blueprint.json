@@ -1,0 +1,936 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "Student Profile",
+      "description": "Private student identity, education context, and exploration preferences stored strictly under the authenticated user's own document. Phone number is optional and never used for auth, SMS, recommendations, or public display. Excludes college name, student ID, exact location, grades/CGPA, health info, and demographics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the document userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name (required, private to the owner).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional phone number stored privately in the owner's profile only. Not used for auth, SMS, recommendations, or public display.",
+          "maxLength": 20,
+          "pattern": "^(|[0-9+\\-\\s()]{7,20})$"
+        },
+        "courseOrDegree": {
+          "type": "string",
+          "description": "Current course or degree (required).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "disciplineOrBranch": {
+          "type": "string",
+          "description": "Current discipline or branch (required).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "yearOfStudy": {
+          "type": "string",
+          "description": "Current year of study (required).",
+          "enum": [
+            "1st year",
+            "2nd year",
+            "3rd year",
+            "4th year",
+            "5th year / dual degree",
+            "Postgraduate",
+            "Recent graduate",
+            "Other"
+          ]
+        },
+        "curiousTopics": {
+          "type": "string",
+          "description": "Optional areas or topics the student is curious about.",
+          "maxLength": 400
+        },
+        "selectedPaths": {
+          "type": "array",
+          "description": "Optional list of paths the student wants to explore (multi-select allowlist).",
+          "items": {
+            "type": "string",
+            "enum": [
+              "research",
+              "startups",
+              "freelancing",
+              "practical-skills",
+              "content-creation"
+            ]
+          },
+          "maxItems": 5
+        },
+        "weeklyTime": {
+          "type": "string",
+          "description": "Optional typical weekly time available for exploring.",
+          "enum": [
+            "",
+            "under-1-hour",
+            "1-2-hours",
+            "3-4-hours",
+            "5-plus-hours",
+            "varies"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "phoneNumber",
+        "courseOrDegree",
+        "disciplineOrBranch",
+        "yearOfStudy",
+        "curiousTopics",
+        "selectedPaths",
+        "weeklyTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReflectionEntry": {
+      "title": "Reflection Entry",
+      "description": "Private student activity draft or completed reflection stored strictly under the authenticated user's path.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pathId": {
+          "type": "string",
+          "description": "Identifier of the exploration path.",
+          "enum": [
+            "research",
+            "startups",
+            "freelancing",
+            "practical-skills"
+          ],
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "pathTitleSnapshot": {
+          "type": "string",
+          "description": "Snapshot of the path title when the entry was created.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "activityId": {
+          "type": "string",
+          "description": "Identifier of the example activity.",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activityTitleSnapshot": {
+          "type": "string",
+          "description": "Snapshot of the activity title when the entry was created.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "description": "Entry completion state.",
+          "enum": [
+            "draft",
+            "completed"
+          ]
+        },
+        "whatITried": {
+          "type": "string",
+          "description": "Notes on what the student worked on. Required (non-empty) when status is completed; optional for drafts.",
+          "maxLength": 1200
+        },
+        "whatFeltClearOrTricky": {
+          "type": "string",
+          "description": "Optional notes on which steps or tools felt clear, slow, tricky, or unfamiliar.",
+          "maxLength": 1200
+        },
+        "nextCuriosity": {
+          "type": "string",
+          "description": "Optional note on what the student might try or look into next.",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "pathId",
+        "pathTitleSnapshot",
+        "activityId",
+        "activityTitleSnapshot",
+        "status",
+        "whatITried",
+        "whatFeltClearOrTricky",
+        "nextCuriosity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentQuestionnaire": {
+      "title": "Student Questionnaire",
+      "description": "Optional, non-diagnostic Interests & About Myself answers stored strictly under the authenticated student's own Firestore record as context for future exploration suggestions. Excludes mental health, diagnoses, trauma, grades, and family financial details.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicsToExplore": {
+          "type": "string",
+          "description": "Optional topics, problems, or subjects the student wants to explore.",
+          "maxLength": 500
+        },
+        "activityTypesToTry": {
+          "type": "array",
+          "description": "Optional multi-select list of work or activity types the student enjoys or wants to try.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "reading-and-summarizing",
+              "building-small-prototypes",
+              "analyzing-data-or-patterns",
+              "talking-to-users",
+              "writing-and-explaining",
+              "visual-design-or-media",
+              "scoping-small-projects",
+              "comparing-tools-and-methods"
+            ]
+          },
+          "maxItems": 8
+        },
+        "startingStyle": {
+          "type": "string",
+          "description": "Optional preference for how the student usually likes to begin an unfamiliar task.",
+          "enum": [
+            "",
+            "small-example-first",
+            "overview-first",
+            "experiment-directly",
+            "discuss-first",
+            "depends-on-task"
+          ]
+        },
+        "makesLearningEasier": {
+          "type": "array",
+          "description": "Optional multi-select list of conditions that make learning a new task easier.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "clear-steps",
+              "concrete-goal",
+              "real-examples",
+              "quiet-focused-block",
+              "learning-with-others",
+              "written-reference"
+            ]
+          },
+          "maxItems": 6
+        },
+        "makesLearningHarder": {
+          "type": "array",
+          "description": "Optional multi-select list of conditions that make learning a new task slower or harder.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "unclear-starting-point",
+              "too-many-resources",
+              "long-open-ended-tasks",
+              "unfamiliar-tools",
+              "tight-schedule",
+              "working-alone-stuck"
+            ]
+          },
+          "maxItems": 6
+        },
+        "learningContextNote": {
+          "type": "string",
+          "description": "Optional free-text note about how the student approaches learning or what they want to try next.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "topicsToExplore",
+        "activityTypesToTry",
+        "startingStyle",
+        "makesLearningEasier",
+        "makesLearningHarder",
+        "learningContextNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningResourceStatus": {
+      "title": "Learning Resource Status",
+      "description": "Strict per-user private record tracking whether a signed-in student plans to try or has used a verified learning resource for a path or activity.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "resourceId": {
+          "type": "string",
+          "description": "Identifier of the verified learning resource from the app catalog; matches document ID.",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pathId": {
+          "type": "string",
+          "description": "Exploration path identifier associated with the resource.",
+          "enum": [
+            "research",
+            "startups",
+            "freelancing",
+            "practical-skills"
+          ]
+        },
+        "activityId": {
+          "type": "string",
+          "description": "Optional starter activity identifier (empty string if saved from a path view).",
+          "maxLength": 80,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Student-selected tracking status for the learning resource.",
+          "enum": [
+            "planned",
+            "used"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "resourceId",
+        "pathId",
+        "activityId",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomTopic": {
+      "title": "Student-Added Exploration Topic",
+      "description": "Strict per-user private exploration topic added by the signed-in student when a skill or path is not yet in the curated catalog. Clearly separate from curated catalog items and carries no vetted activities or learning resources.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Student-entered name of the skill or path to explore (required).",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "learningGoal": {
+          "type": "string",
+          "description": "Optional description of what the student wants to learn about this topic.",
+          "maxLength": 500
+        },
+        "exploreStatus": {
+          "type": "string",
+          "description": "Whether the student has chosen to explore the topic, is unsure, or is just considering it.",
+          "enum": [
+            "considering",
+            "chosen",
+            "unsure"
+          ]
+        },
+        "guideJson": {
+          "type": "string",
+          "description": "Optional serialized AI-generated starting guide JSON (empty string if not generated yet). Contains only HTTPS source links that passed server-side reachability checks.",
+          "maxLength": 12000
+        },
+        "firstActivityChoice": {
+          "type": "string",
+          "description": "Whether the student chose to try or skip the first beginner activity from the generated guide.",
+          "enum": [
+            "none",
+            "try",
+            "skip"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "learningGoal",
+        "exploreStatus",
+        "guideJson",
+        "firstActivityChoice",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SkillCheckIn": {
+      "title": "Skill or Path Check-in",
+      "description": "Strict per-user private dated check-in record tied to a single Active Learning skill (shared catalog topic or custom topic), exploration path, or curated starter activity. Focuses strictly on the learning activity—no mood, mental health, diagnoses, personality, scores, rankings, or automated recommendations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "skillKey": {
+          "type": "string",
+          "description": "Canonical immutable key linking the check-in to one skill or path (format: <skillType>:<skillId>).",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$"
+        },
+        "skillType": {
+          "type": "string",
+          "description": "Category of the explored item (immutable).",
+          "enum": [
+            "path",
+            "activity",
+            "custom-topic",
+            "catalog-topic"
+          ]
+        },
+        "skillId": {
+          "type": "string",
+          "description": "Identifier of the curated path, activity, or student-added topic (immutable).",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "skillTitleSnapshot": {
+          "type": "string",
+          "description": "Snapshot of the skill or path title when the check-in was created (immutable).",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "checkInDate": {
+          "type": "string",
+          "description": "Student-selected calendar date for the check-in in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "whatTried": {
+          "type": "string",
+          "description": "What the student tried since the last check-in (required; rules enforce basic length/type only, not semantic meaning).",
+          "minLength": 4,
+          "maxLength": 1200
+        },
+        "whatLearned": {
+          "type": "string",
+          "description": "Optional note on what the student learned or managed to complete.",
+          "maxLength": 1200
+        },
+        "learningFeelings": {
+          "type": "array",
+          "description": "Optional, skippable multi-select choices describing how the student felt while learning or doing the activity (never used as a mental-health assessment, diagnosis, or personality test).",
+          "items": {
+            "type": "string",
+            "enum": [
+              "curious",
+              "interested",
+              "focused",
+              "bored",
+              "frustrated",
+              "overwhelmed",
+              "satisfied"
+            ]
+          },
+          "maxItems": 7
+        },
+        "feelingNote": {
+          "type": "string",
+          "description": "Optional, skippable note about how the student felt while learning this skill.",
+          "maxLength": 600
+        },
+        "difficultiesNote": {
+          "type": "string",
+          "description": "Optional note about what felt difficult or caused the student to struggle during the activity.",
+          "maxLength": 1200
+        },
+        "nextDirection": {
+          "type": "string",
+          "description": "Student's own choice for how to handle this skill or path right now.",
+          "enum": [
+            "continue",
+            "change-approach",
+            "pause",
+            "explore-else"
+          ]
+        },
+        "nextStepPlan": {
+          "type": "string",
+          "description": "Optional note on what the student plans to try next, if they know.",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "skillKey",
+        "skillType",
+        "skillId",
+        "skillTitleSnapshot",
+        "checkInDate",
+        "whatTried",
+        "whatLearned",
+        "learningFeelings",
+        "feelingNote",
+        "difficultiesNote",
+        "nextDirection",
+        "nextStepPlan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrackedSkillState": {
+      "title": "Tracked Skill State",
+      "description": "Strict per-user private record storing whether a student is actively tracking or has paused tracking a single skill, path, or custom topic without deleting any history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "skillKey": {
+          "type": "string",
+          "description": "Canonical immutable key identifying one skill or path (format: <skillType>:<skillId>).",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$"
+        },
+        "skillType": {
+          "type": "string",
+          "description": "Category of the tracked item (immutable).",
+          "enum": [
+            "path",
+            "activity",
+            "custom-topic",
+            "catalog-topic"
+          ]
+        },
+        "skillId": {
+          "type": "string",
+          "description": "Identifier of the curated path, activity, or student-added topic (immutable).",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "skillTitleSnapshot": {
+          "type": "string",
+          "description": "Snapshot of the skill or path title when tracking was saved (immutable).",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "trackingStatus": {
+          "type": "string",
+          "description": "Whether the student is currently tracking this skill or has paused tracking it (history is preserved in both states).",
+          "enum": [
+            "active",
+            "paused"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "skillKey",
+        "skillType",
+        "skillId",
+        "skillTitleSnapshot",
+        "trackingStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfileLink": {
+      "title": "Optional Student Profile Link",
+      "description": "Optional student-entered professional or social profile link (LinkedIn, X, Instagram, or other HTTPS profile URL) stored in its own document under the owner's user profile so Firestore Security Rules enforce per-link visibility. Never collects or stores mobile numbers. Defaults to private; only signed-in students can read links explicitly marked visible to signed-in students; signed-out visitors are always denied.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "linkId": {
+          "type": "string",
+          "description": "Fixed platform identifier matching the document ID and platform field.",
+          "enum": [
+            "linkedin",
+            "x",
+            "instagram",
+            "other"
+          ]
+        },
+        "platform": {
+          "type": "string",
+          "description": "Platform identifier matching linkId (immutable).",
+          "enum": [
+            "linkedin",
+            "x",
+            "instagram",
+            "other"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Short display label for the profile link (e.g., LinkedIn, X, Instagram, or portfolio label).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "url": {
+          "type": "string",
+          "description": "Student-entered HTTPS profile URL validated against host rules for LinkedIn, X, and Instagram.",
+          "minLength": 12,
+          "maxLength": 300,
+          "pattern": "^https://[a-zA-Z0-9\\-]+(\\.[a-zA-Z0-9\\-]+)+(/[^\\s]*)?$"
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Per-link visibility enforced by Firestore Security Rules. Defaults to private (owner only); signed-in exposes this link document only to authenticated users, never signed-out visitors.",
+          "enum": [
+            "private",
+            "signed-in"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "linkId",
+        "platform",
+        "label",
+        "url",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiscussionPreferences": {
+      "title": "Student Discussion Opt-in Preferences",
+      "description": "Strict per-user private opt-in preferences for future moderated student-to-student skill discussions (docId fixed to preferences). Never stores private reflections, mood check-ins, email, phone number, or live chat messages.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "optedIn": {
+          "type": "boolean",
+          "description": "Explicit student opt-in choice (defaults to false; never auto-enrolled)."
+        },
+        "discussionAlias": {
+          "type": "string",
+          "description": "Optional non-PII discussion nickname when real display name is kept hidden.",
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9 _.-]*$"
+        },
+        "selectedSkillKeys": {
+          "type": "array",
+          "description": "Bounded list of shared exploration paths or starter activity keys the student chooses to discuss.",
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120,
+            "pattern": "^(path|activity):[a-zA-Z0-9_\\-]+$"
+          },
+          "maxItems": 12
+        },
+        "shareDisplayName": {
+          "type": "boolean",
+          "description": "Explicit choice to share the student's display name once moderated peer discussions launch (default false)."
+        },
+        "shareCourseAndYear": {
+          "type": "boolean",
+          "description": "Explicit choice to share degree/branch/year once moderated peer discussions launch (default false)."
+        },
+        "shareSignedInProfileLinks": {
+          "type": "boolean",
+          "description": "Explicit choice to share only profile links already set to signed-in visibility (default false)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "optedIn",
+        "discussionAlias",
+        "selectedSkillKeys",
+        "shareDisplayName",
+        "shareCourseAndYear",
+        "shareSignedInProfileLinks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExplorationChecklistItem": {
+      "title": "My Exploration Checklist Item",
+      "description": "Strict per-user private checklist record linking a shared catalog topic or private student-added topic to the student's My Exploration checklist. Uses a deterministic itemId (<topicType>_<topicId>) to prevent duplicate entries per user and topic.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID; must match the parent userId path variable and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Deterministic checklist item ID matching the document ID (<topicType>_<topicId>).",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^(catalog-topic|custom-topic)_[a-zA-Z0-9_\\-]+$"
+        },
+        "topicType": {
+          "type": "string",
+          "description": "Source type of the saved topic (immutable).",
+          "enum": [
+            "catalog-topic",
+            "custom-topic"
+          ]
+        },
+        "topicId": {
+          "type": "string",
+          "description": "Identifier of the shared catalog topic or student-added custom topic (immutable).",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicKey": {
+          "type": "string",
+          "description": "Canonical immutable key identifying the topic (<topicType>:<topicId>).",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^(catalog-topic|custom-topic):[a-zA-Z0-9_\\-]+$"
+        },
+        "chosenTitle": {
+          "type": "string",
+          "description": "Student's chosen checklist title for the topic.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "dateAdded": {
+          "type": "string",
+          "description": "Calendar date added in YYYY-MM-DD format (immutable).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Simple checklist exploration status.",
+          "enum": [
+            "exploring",
+            "paused",
+            "finished"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation; immutable on update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and refreshed on update."
+        }
+      },
+      "required": [
+        "userId",
+        "itemId",
+        "topicType",
+        "topicId",
+        "topicKey",
+        "chosenTitle",
+        "dateAdded",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/StudentProfile"
+      },
+      "description": "Strict per-user private student profile containing basic education context and optional exploration preferences. No sensitive personal or institutional identifiers stored."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/ReflectionEntry"
+      },
+      "description": "Strict per-user private collection of activity drafts and reflections."
+    },
+    "/users/{userId}/questionnaire/{docId}": {
+      "schema": {
+        "$ref": "#/entities/StudentQuestionnaire"
+      },
+      "description": "Strict per-user private Interests & About Myself questionnaire document (docId fixed to aboutMyself)."
+    },
+    "/users/{userId}/learningResources/{resourceId}": {
+      "schema": {
+        "$ref": "#/entities/LearningResourceStatus"
+      },
+      "description": "Strict per-user private collection tracking learning resources a student plans to try or has used."
+    },
+    "/users/{userId}/customTopics/{topicId}": {
+      "schema": {
+        "$ref": "#/entities/CustomTopic"
+      },
+      "description": "Strict per-user private collection of student-added exploration topics outside the curated catalog."
+    },
+    "/users/{userId}/checkIns/{checkInId}": {
+      "schema": {
+        "$ref": "#/entities/SkillCheckIn"
+      },
+      "description": "Strict per-user private dated check-in history linked separately to each explored path, curated activity, or student-added topic."
+    },
+    "/users/{userId}/trackedSkills/{trackingId}": {
+      "schema": {
+        "$ref": "#/entities/TrackedSkillState"
+      },
+      "description": "Strict per-user private active or paused tracking status per skillKey, preserving all history when paused."
+    },
+    "/users/{userId}/profileLinks/{linkId}": {
+      "schema": {
+        "$ref": "#/entities/ProfileLink"
+      },
+      "description": "Optional per-link social/professional profile documents under the owner's profile. Each link enforces independent private vs signed-in-only read visibility in Firestore Security Rules. Signed-out visitors are always denied."
+    },
+    "/users/{userId}/discussionSettings/{docId}": {
+      "schema": {
+        "$ref": "#/entities/DiscussionPreferences"
+      },
+      "description": "Strict per-user private opt-in and sharing preferences for student-to-student skill discussions (docId fixed to preferences). No cross-user reads or live chat messages stored here."
+    },
+    "/users/{userId}/explorationChecklist/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/ExplorationChecklistItem"
+      },
+      "description": "Strict per-user private My Exploration checklist referencing shared catalog topics or private student-added topics without duplicate entries."
+    }
+  }
+}
