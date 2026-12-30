@@ -34,6 +34,7 @@ interface ProfileSetupViewProps {
   returnTo?: AppView;
   onRetryLoad: () => void;
   onProfileSaved: (saved: StudentProfile, isNewProfile: boolean) => void;
+  onRefreshEmailVerification?: () => Promise<boolean>;
   onSignOut: () => Promise<void>;
   signingOut: boolean;
   signOutError: string | null;
@@ -49,6 +50,7 @@ export function ProfileSetupView({
   returnTo,
   onRetryLoad,
   onProfileSaved,
+  onRefreshEmailVerification,
   onSignOut,
   signingOut,
   signOutError,
@@ -67,6 +69,7 @@ export function ProfileSetupView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyCheckBusy, setVerifyCheckBusy] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [verifyErr, setVerifyErr] = useState<string | null>(null);
   const submittingRef = useRef(false);
@@ -176,11 +179,31 @@ export function ProfileSetupView({
     setVerifyErr(null);
     try {
       await sendEmailVerification(user);
-      setVerifyMsg('Verification email sent. Verify your email, then refresh this page before saving.');
+      setVerifyMsg('Verification email sent. Check your inbox, then click "I’ve verified my email".');
     } catch {
       setVerifyErr('Could not send the verification email right now. Please try again shortly.');
     } finally {
       setVerifyBusy(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    setVerifyCheckBusy(true);
+    setVerifyMsg(null);
+    setVerifyErr(null);
+    try {
+      const verified = onRefreshEmailVerification
+        ? await onRefreshEmailVerification()
+        : (await user.reload(), await user.getIdToken(true), user.emailVerified);
+      if (verified) {
+        setVerifyMsg('Email verified! You can now save your profile.');
+      } else {
+        setVerifyErr('Your email is not verified yet. Open the verification link in your inbox, then try again.');
+      }
+    } catch {
+      setVerifyErr('Could not check verification status right now. Please try again shortly.');
+    } finally {
+      setVerifyCheckBusy(false);
     }
   };
 
@@ -306,15 +329,26 @@ export function ProfileSetupView({
               Your account email ({user.email ?? 'current account'}) is not verified yet. Verify it
               first so your profile can be saved securely.
             </p>
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={handleResendVerification}
-              className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-md border border-border-hairline bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
-            >
-              {verifyBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />}
-              <span>{verifyBusy ? 'Sending...' : 'Resend verification email'}</span>
-            </button>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={verifyBusy || verifyCheckBusy}
+                onClick={handleResendVerification}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-border-hairline bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+              >
+                {verifyBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />}
+                <span>{verifyBusy ? 'Sending...' : 'Resend verification email'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={verifyBusy || verifyCheckBusy}
+                onClick={handleCheckVerification}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+              >
+                {verifyCheckBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />}
+                <span>{verifyCheckBusy ? 'Checking...' : "I've verified my email"}</span>
+              </button>
+            </div>
             {verifyMsg && <p className="mt-2 font-semibold text-accent">{verifyMsg}</p>}
             {verifyErr && <p className="mt-2 font-semibold text-danger">{verifyErr}</p>}
           </div>

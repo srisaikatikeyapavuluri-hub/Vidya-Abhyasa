@@ -99,6 +99,7 @@ function AppContent() {
   const [view, setView] = useState<AppView>(() => hashToView(window.location.hash));
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [, setAuthRefreshVersion] = useState(0);
 
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -946,6 +947,16 @@ function AppContent() {
     }
   }, [handleRunPatternReview, navigate]);
 
+  const handleRefreshAuthUser = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    await current.getIdToken(true);
+    setUser(auth.currentUser);
+    setAuthRefreshVersion((v) => v + 1);
+    return Boolean(auth.currentUser?.emailVerified);
+  }, []);
+
   const handleSignOut = useCallback(async () => {
     setSigningOut(true);
     setSignOutError(null);
@@ -1395,6 +1406,7 @@ function AppContent() {
                   navigate({ page: 'questionnaire', fromProfileSetup: true });
                 }
               }}
+              onRefreshEmailVerification={handleRefreshAuthUser}
               onSignOut={handleSignOut}
               signingOut={signingOut}
               signOutError={signOutError}
@@ -1474,6 +1486,7 @@ function AppContent() {
               profileLinksLoading={profileLinksLoading}
               signingOut={signingOut}
               signOutError={signOutError}
+              onRefreshEmailVerification={handleRefreshAuthUser}
               onSignOut={handleSignOut}
               onNavigate={navigate}
             />

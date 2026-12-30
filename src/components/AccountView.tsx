@@ -1,4 +1,5 @@
-import type { User } from 'firebase/auth';
+import { useState } from 'react';
+import { sendEmailVerification, type User } from 'firebase/auth';
 import { ArrowRight, Loader2, LogOut } from 'lucide-react';
 import { COPY } from '../data/catalog';
 import {
@@ -36,6 +37,7 @@ interface AccountViewProps {
   profileLinksLoading: boolean;
   signingOut: boolean;
   signOutError: string | null;
+  onRefreshEmailVerification?: () => Promise<boolean>;
   onSignOut: () => Promise<void>;
   onNavigate: (view: AppView) => void;
 }
@@ -57,14 +59,56 @@ export function AccountView({
   profileLinksLoading,
   signingOut,
   signOutError,
+  onRefreshEmailVerification,
   onSignOut,
   onNavigate,
 }: AccountViewProps) {
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyCheckBusy, setVerifyCheckBusy] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [verifyErr, setVerifyErr] = useState<string | null>(null);
+
   const savedRecords = Object.values(savedResources);
   const plannedCount = savedRecords.filter((r) => r.status === 'planned').length;
   const usedCount = savedRecords.filter((r) => r.status === 'used').length;
   const privateLinksCount = profileLinks.filter((l) => l.visibility === 'private').length;
   const signedInLinksCount = profileLinks.filter((l) => l.visibility === 'signed-in').length;
+
+  const handleResendVerification = async () => {
+    if (!user) return;
+    setVerifyBusy(true);
+    setVerifyMsg(null);
+    setVerifyErr(null);
+    try {
+      await sendEmailVerification(user);
+      setVerifyMsg('Verification email sent. Check your inbox, then click "I’ve verified my email".');
+    } catch {
+      setVerifyErr('Could not send the verification email right now. Please try again shortly.');
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!user) return;
+    setVerifyCheckBusy(true);
+    setVerifyMsg(null);
+    setVerifyErr(null);
+    try {
+      const verified = onRefreshEmailVerification
+        ? await onRefreshEmailVerification()
+        : (await user.reload(), await user.getIdToken(true), user.emailVerified);
+      if (verified) {
+        setVerifyMsg('Email verified! All saving features are now unlocked.');
+      } else {
+        setVerifyErr('Your email is not verified yet. Open the verification link in your inbox, then try again.');
+      }
+    } catch {
+      setVerifyErr('Could not check verification status right now. Please try again shortly.');
+    } finally {
+      setVerifyCheckBusy(false);
+    }
+  };
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <h1 className="text-3xl font-semibold text-ink sm:text-4xl">Account &amp; privacy</h1>
@@ -235,6 +279,40 @@ export function AccountView({
               </div>
             </dl>
 
+            {!user.emailVerified && (
+              <div className="rounded-md border border-caution/30 bg-caution-soft p-4 text-xs leading-relaxed text-ink">
+                <p className="font-semibold text-caution">Email verification required to save</p>
+                <p className="mt-1 text-ink-muted">
+                  Verify {user.email ?? 'your email address'} so you can save changes to your
+                  profile, questionnaire, topics, resources, and check-ins.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={verifyBusy || verifyCheckBusy}
+                    onClick={handleResendVerification}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-border-hairline bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+                  >
+                    {verifyBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />}
+                    <span>{verifyBusy ? 'Sending...' : 'Resend verification email'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={verifyBusy || verifyCheckBusy}
+                    onClick={handleCheckVerification}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+                  >
+                    {verifyCheckBusy && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                    )}
+                    <span>{verifyCheckBusy ? 'Checking...' : "I've verified my email"}</span>
+                  </button>
+                </div>
+                {verifyMsg && <p className="mt-2 font-semibold text-accent">{verifyMsg}</p>}
+                {verifyErr && <p className="mt-2 font-semibold text-danger">{verifyErr}</p>}
+              </div>
+            )}
+
             {signOutError && (
               <p
                 role="alert"
@@ -283,9 +361,9 @@ export function AccountView({
           <div className="mt-3 space-y-4">
             <p className="text-sm font-semibold text-ink">You are currently signed out.</p>
             <p className="text-xs leading-relaxed text-ink-muted">
-              <strong>Google Sign-In</strong> is enabled on the connected Firebase project.{' '}
-              <strong>Email &amp; password</strong> sign-in is currently turned off in Firebase
-              Console (Authentication → Sign-in method).
+              Sign in with <strong>Google</strong> or <strong>Email &amp; password</strong>. (If
+              email sign-in returns an error, make sure the Email/Password provider is enabled in
+              Firebase Console → Authentication → Sign-in method.)
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -309,21 +387,21 @@ export function AccountView({
 
       <section className="mt-6 rounded-lg border border-border-hairline bg-surface p-6">
         <h2 className="text-lg font-semibold text-ink">Feature status</h2>
-        <p className="mt-2 text-sm font-semibold text-caution">{BACKEND_STATUS.label}</p>
+        <p className="mt-2 text-sm font-semibold text-ink">{BACKEND_STATUS.label}</p>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-muted">
           <li>
-            <strong>Active now:</strong> Google Sign-In, per-user profile setup and editing, the
-            optional Interests &amp; About Myself questionnaire stored under your private account
-            record, full student-led search and grouped catalog browsing with private student-added
+            <strong>Active now:</strong> Google Sign-In, Email &amp; password sign-up/login (once
+            enabled in Firebase Console), logout, per-user profile setup and editing, the optional
+            Interests &amp; About Myself questionnaire stored under your private account record,
+            full student-led search and grouped catalog browsing with private student-added
             exploration topics (including AI-generated starting guides), Suggestions to explore
             (starting with a few matched options with a Show more control), verified Learning
-            resources with per-user Plan to try / Used tracking, and private per-skill dated
-            check-ins saved in Firestore.
+            resources with per-user Plan to try / Used tracking, saved activity drafts and
+            reflections, and private per-skill dated check-ins saved in Firestore.
           </li>
           <li>
-            <strong>Not connected yet:</strong> Email &amp; password provider (disabled in Firebase
-            Console), persisting chosen/dismissed suggestions to Firestore, saved activity drafts
-            and reflections, Markdown export (<code>.md</code>), and deleting all saved entries.
+            <strong>Not connected yet:</strong> Persisting chosen/dismissed suggestions to
+            Firestore, Markdown export (<code>.md</code>), and deleting all saved entries at once.
           </li>
         </ul>
       </section>
