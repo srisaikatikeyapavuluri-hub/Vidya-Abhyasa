@@ -1,8 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import {
   extractUnicodeLetters,
   extractUnicodeWords,
@@ -10,9 +7,6 @@ import {
   isMeaninglessCheckInText,
 } from '../src/lib/textQuality.ts';
 import type { ApiRequest, ApiResponse } from './handlers.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const MAX_BODY_BYTES = 128 * 1024;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -60,21 +54,9 @@ function getClientIp(req: ApiRequest): string {
 }
 
 function getFirebaseProjectId(): string {
-  const candidates = [
-    path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    path.resolve(__dirname, '..', 'firebase-applet-config.json'),
-  ];
-  for (const filePath of candidates) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { projectId?: unknown };
-      if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
-        return parsed.projectId.trim();
-      }
-    } catch {
-      /* try next */
-    }
-  }
-  return '';
+  const fromEnv = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (fromEnv) return fromEnv;
+  return 'vidya-abhyasa-2f10c';
 }
 
 function decodeBase64Url(segment: string): Buffer {
